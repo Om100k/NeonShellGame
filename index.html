@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Shell Challenge</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        :root {
+            --primary: #00f2ff;
+            --secondary: #7000ff;
+            --bg: #050505;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            touch-action: manipulation;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 450px;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: 20px;
+            box-sizing: border-box;
+            background: radial-gradient(circle at center, #111 0%, #000 100%);
+        }
+
+        /* 3D Scene */
+        .stage {
+            perspective: 1000px;
+            width: 100%;
+            height: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        .table-surface {
+            position: absolute;
+            bottom: 20%;
+            width: 120%;
+            height: 100px;
+            background: rgba(255, 255, 255, 0.05);
+            transform: rotateX(70deg);
+            border-radius: 50%;
+            box-shadow: 0 0 50px rgba(0, 242, 255, 0.1);
+            border: 1px solid rgba(0, 242, 255, 0.2);
+        }
+
+        /* The Shells (Cups) */
+        .shell {
+            position: absolute;
+            width: 85px;
+            height: 110px;
+            cursor: pointer;
+            transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1), z-index 0.5s step-end;
+            z-index: 10;
+            pointer-events: auto;
+        }
+
+        .shell-body {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, #444, #111);
+            border: 2px solid var(--primary);
+            border-radius: 12px 12px 6px 6px;
+            box-shadow: 0 0 20px var(--primary), inset 0 0 15px rgba(0, 242, 255, 0.4);
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+        }
+
+        .shell-body::before {
+            content: '';
+            position: absolute;
+            left: 10%;
+            top: 5%;
+            width: 20%;
+            height: 80%;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            pointer-events: none;
+        }
+
+        .shell.lifted {
+            transform: translateY(-110px) rotateX(-20deg) scale(1.1) !important;
+            z-index: 50 !important;
+        }
+
+        .arc-front { z-index: 30 !important; }
+        .arc-back { z-index: 5 !important; opacity: 0.85; transform: scale(0.9); }
+
+        /* The Coin */
+        .coin {
+            position: absolute;
+            width: 45px;
+            height: 45px;
+            background: radial-gradient(circle at 30% 30%, #ffd700, #b8860b);
+            border-radius: 50%;
+            box-shadow: 0 0 25px #ffcc00, 0 5px 10px rgba(0,0,0,0.5);
+            z-index: 2;
+            opacity: 0;
+            transition: opacity 0.3s, transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 2px solid #fff5ad;
+            pointer-events: none;
+        }
+
+        .coin.visible {
+            opacity: 1;
+        }
+
+        .coin::before {
+            content: '★';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: rgba(255, 255, 255, 0.6);
+            font-size: 20px;
+        }
+
+        .hud {
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 15px 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.15);
+        }
+
+        .btn-action {
+            background: linear-gradient(135deg, var(--secondary), #4b0082);
+            color: white;
+            padding: 18px 45px;
+            border-radius: 40px;
+            font-weight: 800;
+            font-size: 1.3rem;
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            box-shadow: 0 10px 25px rgba(112, 0, 255, 0.4);
+            transition: all 0.3s ease;
+            border: 1px solid rgba(255,255,255,0.2);
+            margin-bottom: 40px;
+        }
+
+        .btn-action:disabled {
+            filter: grayscale(1);
+            opacity: 0.3;
+            transform: translateY(2px);
+        }
+
+        .status-msg {
+            font-size: 1.6rem;
+            font-weight: 800;
+            text-align: center;
+            min-height: 2.5rem;
+            color: var(--primary);
+            text-shadow: 0 0 15px var(--primary);
+            letter-spacing: 1px;
+        }
+
+        #overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .level-badge {
+            font-size: 5rem;
+            background: linear-gradient(to bottom, #fff, var(--primary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 900;
+            filter: drop-shadow(0 0 20px var(--primary));
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div class="hud mt-4">
+            <div class="flex flex-col items-start">
+                <span class="text-[10px] text-gray-400 uppercase">Stage</span>
+                <span id="level-val" class="text-2xl font-bold text-cyan-400">1</span>
+            </div>
+            <div class="flex flex-col items-end">
+                <span class="text-[10px] text-gray-400 uppercase">Shields</span>
+                <span id="lives-val" class="text-2xl font-bold text-pink-500">3</span>
+            </div>
+        </div>
+
+        <div class="status-msg" id="status-text">Ready to Play?</div>
+
+        <div class="stage" id="stage">
+            <div class="table-surface"></div>
+            <div id="coin" class="coin"></div>
+
+            <div id="shell-0" class="shell" onclick="handleShellClick(0)">
+                <div class="shell-body"></div>
+            </div>
+            <div id="shell-1" class="shell" onclick="handleShellClick(1)">
+                <div class="shell-body"></div>
+            </div>
+            <div id="shell-2" class="shell" onclick="handleShellClick(2)">
+                <div class="shell-body"></div>
+            </div>
+        </div>
+
+        <button id="start-btn" class="btn-action" onclick="startGame()">Start Game</button>
+    </div>
+
+    <div id="overlay">
+        <h1 class="text-5xl font-black mb-2 tracking-tighter">NEON SHELLS</h1>
+        <p class="text-cyan-500 font-bold mb-8 tracking-widest uppercase text-sm">Motion tracking simulation</p>
+        <div id="level-display" class="level-badge mb-8">LEVEL 1</div>
+        <button class="btn-action" onclick="handleStartInteraction()">Engage</button>
+    </div>
+
+    <script>
+        // --- SOUND SYSTEM (Web Audio API) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            const now = audioCtx.currentTime;
+
+            switch(type) {
+                case 'lift':
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(400, now);
+                    osc.frequency.exponentialRampToValueAtTime(800, now + 0.1);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                    osc.start();
+                    osc.stop(now + 0.2);
+                    break;
+                case 'shuffle':
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.linearRampToValueAtTime(100, now + 0.1);
+                    gain.gain.setValueAtTime(0.05, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    osc.start();
+                    osc.stop(now + 0.1);
+                    break;
+                case 'win':
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(523.25, now); // C5
+                    osc.frequency.exponentialRampToValueAtTime(1046.50, now + 0.2); // C6
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+                    osc.start();
+                    osc.stop(now + 0.5);
+                    break;
+                case 'lose':
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(200, now);
+                    osc.frequency.linearRampToValueAtTime(50, now + 0.4);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.4);
+                    osc.start();
+                    osc.stop(now + 0.4);
+                    break;
+                case 'click':
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(1200, now);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.05);
+                    osc.start();
+                    osc.stop(now + 0.05);
+                    break;
+            }
+        }
+
+        // Handle initial user interaction to unlock AudioContext
+        function handleStartInteraction() {
+            playSound('click');
+            hideOverlay();
+        }
+
+        // --- GAME LOGIC ---
+        let level = 1;
+        let lives = 3;
+        let coinPosition = 1; 
+        let isShuffling = false;
+        let isPlaying = false;
+        let canPick = false;
+        
+        const shells = [
+            document.getElementById('shell-0'),
+            document.getElementById('shell-1'),
+            document.getElementById('shell-2')
+        ];
+        const coin = document.getElementById('coin');
+        const statusText = document.getElementById('status-text');
+        const levelVal = document.getElementById('level-val');
+        const livesVal = document.getElementById('lives-val');
+        const startBtn = document.getElementById('start-btn');
+        const overlay = document.getElementById('overlay');
+        const levelDisplay = document.getElementById('level-display');
+
+        const positions = [-110, 0, 110]; 
+        let shellToPosMap = [0, 1, 2]; 
+
+        function init() {
+            updatePositions(false);
+        }
+
+        function updatePositions(showCoin = false, swapIndices = []) {
+            shellToPosMap.forEach((posIdx, shellIdx) => {
+                const x = positions[posIdx];
+                const shellEl = shells[shellIdx];
+                
+                if (swapIndices.includes(shellIdx)) {
+                    if (shellIdx === swapIndices[0]) {
+                        shellEl.classList.add('arc-front');
+                        shellEl.classList.remove('arc-back');
+                    } else {
+                        shellEl.classList.add('arc-back');
+                        shellEl.classList.remove('arc-front');
+                    }
+                } else {
+                    shellEl.classList.remove('arc-front', 'arc-back');
+                }
+
+                shellEl.style.transform = `translateX(${x}px)`;
+                
+                if (shellIdx === coinPosition) {
+                    coin.style.transform = `translateX(${x}px)`;
+                    coin.style.bottom = "25%";
+                    if (showCoin) coin.classList.add('visible');
+                    else coin.classList.remove('visible');
+                }
+            });
+        }
+
+        function hideOverlay() {
+            overlay.style.display = 'none';
+        }
+
+        function showOverlay(title, sub) {
+            overlay.querySelector('h1').innerText = title;
+            overlay.querySelector('p').innerText = sub;
+            levelDisplay.innerText = `LEVEL ${level}`;
+            overlay.style.display = 'flex';
+        }
+
+        async function startGame() {
+            if (isShuffling || isPlaying) return;
+            
+            isPlaying = true;
+            canPick = false;
+            startBtn.disabled = true;
+
+            statusText.innerText = "Target Locked...";
+            updatePositions(true); 
+            playSound('lift');
+            shells[coinPosition].classList.add('lifted');
+            await wait(1200);
+            
+            shells[coinPosition].classList.remove('lifted');
+            await wait(500);
+            coin.classList.remove('visible'); 
+            await wait(300);
+            
+            statusText.innerText = "Scanning Motion...";
+            await shuffleSequence();
+
+            statusText.innerText = "Identify Target";
+            canPick = true;
+            isShuffling = false;
+        }
+
+        async function shuffleSequence() {
+            isShuffling = true;
+            const swapCount = 6 + Math.floor(level * 1.8); 
+            const baseSpeed = Math.max(120, 500 - (level * 22)); 
+
+            for (let i = 0; i < swapCount; i++) {
+                playSound('shuffle');
+                await swapRandom(baseSpeed);
+                await wait(50);
+            }
+        }
+
+        function swapRandom(speed) {
+            return new Promise(resolve => {
+                let s1 = Math.floor(Math.random() * 3);
+                let s2 = Math.floor(Math.random() * 3);
+                while (s1 === s2) s2 = Math.floor(Math.random() * 3);
+
+                shells.forEach(s => s.style.transition = `transform ${speed}ms cubic-bezier(0.4, 0, 0.2, 1)`);
+                coin.style.transition = `transform ${speed}ms cubic-bezier(0.4, 0, 0.2, 1)`;
+
+                let temp = shellToPosMap[s1];
+                shellToPosMap[s1] = shellToPosMap[s2];
+                shellToPosMap[s2] = temp;
+
+                updatePositions(false, [s1, s2]);
+                setTimeout(resolve, speed);
+            });
+        }
+
+        async function handleShellClick(shellIdx) {
+            if (!canPick) return;
+            canPick = false;
+
+            playSound('lift');
+            shells[shellIdx].style.transition = "transform 0.3s ease-out";
+            shells[shellIdx].classList.add('lifted');
+            await wait(400);
+
+            if (shellIdx === coinPosition) {
+                playSound('win');
+                coin.classList.add('visible'); 
+                statusText.innerText = "TRACKING SUCCESS";
+                statusText.style.color = "#00ff88";
+                await wait(1500);
+                nextLevel();
+            } else {
+                playSound('lose');
+                statusText.innerText = "TRACKING FAILED";
+                statusText.style.color = "#ff0055";
+                
+                shells[coinPosition].classList.add('lifted');
+                coin.classList.add('visible');
+                
+                lives--;
+                livesVal.innerText = lives;
+                
+                await wait(2000);
+                
+                if (lives <= 0) gameOver();
+                else resetBoard();
+            }
+        }
+
+        function nextLevel() {
+            level++;
+            if (level > 20) {
+                showOverlay("SYSTEM CLEAR", "All threat levels resolved.");
+                level = 1; lives = 3;
+            } else {
+                levelVal.innerText = level;
+                resetBoard();
+            }
+        }
+
+        function gameOver() {
+            showOverlay("CRITICAL FAILURE", `Maximum Level: ${level}`);
+            level = 1; lives = 3;
+            levelVal.innerText = level;
+            livesVal.innerText = lives;
+            resetBoard();
+        }
+
+        function resetBoard() {
+            shells.forEach(s => {
+                s.classList.remove('lifted', 'arc-front', 'arc-back');
+                s.style.transition = "transform 0.5s cubic-bezier(0.4, 0, 0.2, 1)";
+            });
+            coin.classList.remove('visible');
+            isPlaying = false;
+            startBtn.disabled = false;
+            statusText.innerText = "System Ready";
+            statusText.style.color = "var(--primary)";
+            
+            coinPosition = Math.floor(Math.random() * 3);
+            updatePositions(false);
+        }
+
+        function wait(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
